@@ -1,0 +1,14 @@
+spring:
+  jpa:
+    show-sql: false
+
+app:
+  security:
+    url-validation:
+      allow-http: ${ALLOW_HTTP_URLS:true}
+      resolve-dns: ${URL_VALIDATION_RESOLVE_DNS:false}
+
+logging:
+  level:
+    com.ashrithlabs.appstore: DEBUG
+    org.springframework.security: INFO

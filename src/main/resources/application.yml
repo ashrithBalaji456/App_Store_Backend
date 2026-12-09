@@ -1,0 +1,106 @@
+spring:
+  application:
+    name: app-store-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/appstore}
+    username: ${DATABASE_USERNAME:appstore}
+    password: ${DATABASE_PASSWORD:appstore}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:15}
+      minimum-idle: ${DB_POOL_MIN_IDLE:3}
+      connection-timeout: 15000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha
+
+app:
+  platform:
+    name: ${APP_PLATFORM_NAME:Ashrith Labs}
+    description: ${APP_PLATFORM_DESCRIPTION:Personal Application Distribution Platform}
+    base-url: ${APP_BASE_URL:http://localhost:8080}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:4173}
+  pagination:
+    default-page-size: 20
+    max-page-size: 100
+  security:
+    jwt:
+      secret: ${JWT_SECRET:}
+      issuer: ${JWT_ISSUER:ashrith-labs-app-store}
+      access-expiration-seconds: ${JWT_ACCESS_EXPIRATION_SECONDS:900}
+      refresh-expiration-seconds: ${JWT_REFRESH_EXPIRATION_SECONDS:604800}
+    url-validation:
+      allow-http: ${ALLOW_HTTP_URLS:false}
+      resolve-dns: ${URL_VALIDATION_RESOLVE_DNS:true}
+  admin:
+    seed-enabled: ${ADMIN_SEED_ENABLED:true}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+    display-name: ${ADMIN_DISPLAY_NAME:Ashrith Admin}
+  github:
+    api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+    token: ${GITHUB_TOKEN:}
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
+    sync-enabled: ${GITHUB_SYNC_ENABLED:false}
+    sync-cron: ${GITHUB_SYNC_CRON:0 */30 * * * *}
+    connect-timeout-ms: ${GITHUB_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${GITHUB_READ_TIMEOUT_MS:10000}
+    max-retries: ${GITHUB_MAX_RETRIES:2}
+  webhooks:
+    vercel-secret: ${VERCEL_WEBHOOK_SECRET:}
+    render-secret: ${RENDER_WEBHOOK_SECRET:}
+    netlify-secret: ${NETLIFY_WEBHOOK_SECRET:}
+    custom-secret: ${CUSTOM_WEBHOOK_SECRET:}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    login-max-requests: ${RATE_LIMIT_LOGIN_MAX:10}
+    login-window-seconds: ${RATE_LIMIT_LOGIN_WINDOW:60}
+    download-max-requests: ${RATE_LIMIT_DOWNLOAD_MAX:30}
+    download-window-seconds: ${RATE_LIMIT_DOWNLOAD_WINDOW:60}
+    webhook-max-requests: ${RATE_LIMIT_WEBHOOK_MAX:60}
+    webhook-window-seconds: ${RATE_LIMIT_WEBHOOK_WINDOW:60}

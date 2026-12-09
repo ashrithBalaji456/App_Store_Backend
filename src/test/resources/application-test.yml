@@ -1,0 +1,46 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:appstore_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  platform:
+    name: Ashrith Labs
+  security:
+    jwt:
+      secret: test-only-jwt-secret-key-must-be-at-least-32-bytes-long-12345
+      access-expiration-seconds: 900
+      refresh-expiration-seconds: 3600
+    url-validation:
+      allow-http: true
+      resolve-dns: false
+  admin:
+    seed-enabled: true
+    email: admin@ashrithlabs.test
+    password: TestAdminPassword123!
+    display-name: Test Admin
+  github:
+    webhook-secret: test-github-webhook-secret
+    sync-enabled: false
+    max-retries: 1
+  webhooks:
+    vercel-secret: test-vercel-secret
+    render-secret: test-render-secret
+    netlify-secret: test-netlify-secret
+    custom-secret: test-custom-secret
+  rate-limit:
+    enabled: true
+    login-max-requests: 10
+    login-window-seconds: 60
+    download-max-requests: 30
+    download-window-seconds: 60
+    webhook-max-requests: 60
+    webhook-window-seconds: 60

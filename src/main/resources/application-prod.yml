@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+  jpa:
+    show-sql: false
+
+app:
+  security:
+    url-validation:
+      allow-http: ${ALLOW_HTTP_URLS:false}
+      resolve-dns: ${URL_VALIDATION_RESOLVE_DNS:true}
+
+logging:
+  level:
+    root: INFO
+    com.ashrithlabs.appstore: INFO
+    org.springframework.security: WARN
