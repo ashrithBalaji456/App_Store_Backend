@@ -18,7 +18,27 @@ class StorefrontExtrasIntegrationTest extends BaseIntegrationTest {
     void categoriesScreenshotsCloneRollbackReleaseWebhookAndOpenApiWork() throws Exception {
         String token = loginAsAdminAndGetAccessToken();
 
-        // Actuator health & OpenAPI docs accessible
+        // Health endpoints & OpenAPI docs accessible without authentication
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("app-store-backend"));
+
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(head("/health"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/api/v1/public/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
