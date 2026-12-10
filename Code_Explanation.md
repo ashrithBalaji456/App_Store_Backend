@@ -1,8 +1,6 @@
 # Ashrith Labs Personal App Store — Backend Complete Simple-English Code Guide
 
-> **Interactive 3D Companion:** Want to *watch* requests, login tokens, APK downloads, and GitHub hooks move step-by-step in 3D? Open [`Code_Explanation_3D.html`](./Code_Explanation_3D.html) in Chrome or Edge.
-
-Think of this guide as **two layers of clarity side-by-side**:
+Think of this guide as **two layers of clarity side-by-side** (formatted directly for GitHub with interactive Mermaid diagrams):
 1. **Simple Everyday English:** Every single piece of code is explained like a real-life shop, security guard, filing cabinet, or doorbell — *zero coding jargon assumed*.
 2. **Nothing Left Out:** All **134 Java files**, **59 Spring/Java annotations**, **38 Java keywords**, **19 Maven libraries**, **13 PostgreSQL tables**, and **GitHub Hooks** are included so you know what every single word in the codebase does.
 
@@ -71,6 +69,84 @@ A **GitHub Webhook** flips this around:
 6. **Safety Net (`GitHubScheduledSyncJob`):** If Render was sleeping or a webhook was missed, if `GITHUB_SYNC_ENABLED=true`, a timer checks connected repos every 30 minutes automatically.
 
 *(Same exact webhook system also works for **Vercel, Render, Netlify, and Custom** website deployments via `/api/v1/integrations/webhooks/deployments/{provider}` — marking a website live ONLY when `environment == PRODUCTION` AND `status == SUCCESS`!)*
+
+### Visual Diagram — How GitHub Hooks Work (`ping`, `push`, `release`, `401` vs `200`)
+
+```mermaid
+sequenceDiagram
+    participant Dev as "Developer (GitHub Release)"
+    participant GH as "GitHub Hookshot"
+    participant RL as "RateLimitFilter (60/min)"
+    participant WC as "WebhookController (raw byte[])"
+    participant Ver as "WebhookSignatureVerifier"
+    participant Svc as "WebhookService & GitHubService"
+    participant DB as "Neon PostgreSQL"
+
+    Dev->>GH: Click Publish Release v1.0.3 + app-debug.apk
+    GH->>RL: POST /api/v1/integrations/webhooks/github
+    RL->>WC: Forward untouched raw bytes + X-Hub-Signature-256
+    WC->>Ver: Compute HmacSHA256(WEBHOOK_GITHUB_SECRET, rawBody)
+    alt Secret missing or mismatch
+        Ver-->>DB: Save webhook_events row (FAILED, signatureValid=false)
+        Ver-->>GH: 401 Unauthorized (GitHub marks red warning!)
+    else Secret stamp matches (MessageDigest.isEqual)
+        Ver->>Svc: Save webhook_events row (RECEIVED)
+        alt X-GitHub-Event == ping
+            Svc->>DB: Mark webhook_configured = true
+            Svc-->>GH: 200 OK (Green check on GitHub!)
+        else X-GitHub-Event == push
+            Svc->>DB: Save latestCommitSha only (never fake an APK release!)
+            Svc-->>GH: 200 OK
+        else X-GitHub-Event == release
+            Svc->>DB: Strip "v", check if PUBLISHED (immutable!), attach APK/EXE/ZIP assets
+            Svc-->>GH: 200 OK (Updates latestAvailableVersion or auto-publishes!)
+        end
+    end
+```
+
+---
+
+### Full Backend 6-Layer Architecture Map
+
+```mermaid
+flowchart TB
+    subgraph L1["Layer 1: Opening Doors, Config & Health"]
+        A1["AppStoreApplication"]
+        A2["DatabaseUrlEnvironmentPostProcessor"]
+        A3["AppProperties & CorsConfig & OpenApiConfig"]
+        A4["HealthController (/, /health, /actuator/health)"]
+    end
+    subgraph L2["Layer 2: Security Guards & Filters"]
+        B1["RateLimitFilter (LOGIN 10/m, DOWNLOAD 30/m, WEBHOOK 60/m)"]
+        B2["JwtAuthenticationFilter & JwtService (HMAC-256)"]
+        B3["SecurityConfig (Public vs ROLE_ADMIN)"]
+        B4["WebhookSignatureVerifier (GitHub / Vercel / Render)"]
+    end
+    subgraph L3["Layer 3: Front-Desk Receptionists (15 Controllers + @Valid)"]
+        C1["PublicApplicationController & PublicAssetController"]
+        C2["PublicDownloadController & PublicUpdateController"]
+        C3["Admin*Controllers & AuthController & WebhookController"]
+        C4["GlobalExceptionHandler (@RestControllerAdvice -> JSON errors)"]
+    end
+    subgraph L4["Layer 4: Store Managers & @Transactional Rules"]
+        D1["ApplicationService & CategoryService & DashboardStatsService"]
+        D2["VersionService & AssetService & UpdateDetectionService"]
+        D3["AuthService (BCrypt + Token Family Reuse Revocation)"]
+        D4["DownloadService & GitHubIntegrationService & DeploymentService & WebhookService"]
+    end
+    subgraph L5["Layer 5: Guarded External Helpers"]
+        E1["UrlValidationService (SSRF LAN/localhost/metadata blocker)"]
+        E2["AssetProxyStreamService (5-hop manual check + 32 KiB stream)"]
+        E3["GitHubApiClient (5xx retries + rate-limit check)"]
+        E4["Vercel / Render / Netlify / Custom Webhook Parsers"]
+    end
+    subgraph L6["Layer 6: Filing Cabinet (Flyway + JPA + Neon PostgreSQL)"]
+        F1["Flyway V1__init.sql + V2 + V3 (13 Tables + 12 Categories)"]
+        F2["11 JPA Repositories + ApplicationSpecifications"]
+    end
+
+    L1 --> L2 --> L3 --> L4 --> L5 --> L6
+```
 
 ---
 
@@ -875,4 +951,35 @@ Every file below lives under `src/main/java/com/ashrithlabs/appstore/`.
 
 ---
 
-> **Next Step:** Open [`Code_Explanation_3D.html`](./Code_Explanation_3D.html) in Chrome/Edge to explore all 5 core workflows as an interactive animated 3D architectural stage!
+## 9. Lifecycle & Database Relationship Diagrams
+
+### 9.1 Application & Version Lifecycle States (Why Live Builds Stay Safe)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: Admin creates app or draft version
+    DRAFT --> AVAILABLE: GitHub Webhook syncs new release (autoPublish = false)
+    DRAFT --> PUBLISHED: Admin clicks Publish
+    AVAILABLE --> PUBLISHED: Admin approves OR autoPublish = true
+    PUBLISHED --> ARCHIVED: Admin archives app or retires old version
+    PUBLISHED --> PUBLISHED: Rollback clones earlier build into new version number (never edits old live build!)
+```
+
+### 9.2 Complete 13-Table PostgreSQL Database Schema (`V1__init.sql`)
+
+```mermaid
+erDiagram
+    ADMIN_USERS ||--o{ REFRESH_TOKENS : "has token families"
+    APPLICATION_CATEGORIES ||--o{ APPLICATIONS : "groups"
+    APPLICATIONS ||--o{ APPLICATION_TAGS : "has"
+    APPLICATIONS ||--o{ APPLICATION_PLATFORMS : "supports"
+    APPLICATIONS ||--o{ APPLICATION_SCREENSHOTS : "displays"
+    APPLICATIONS ||--o{ APPLICATION_VERSIONS : "releases"
+    APPLICATIONS ||--o| GITHUB_REPOSITORIES : "links 1-to-1"
+    APPLICATIONS ||--o{ DEPLOYMENTS : "tracks"
+    APPLICATIONS ||--o{ DOWNLOAD_EVENTS : "records"
+    APPLICATIONS ||--o{ WEBHOOK_EVENTS : "logs"
+    APPLICATION_VERSIONS ||--o{ APPLICATION_ASSETS : "contains files"
+    APPLICATION_VERSIONS ||--o{ DOWNLOAD_EVENTS : "downloaded as"
+    APPLICATION_ASSETS ||--o{ DOWNLOAD_EVENTS : "served via"
+```
