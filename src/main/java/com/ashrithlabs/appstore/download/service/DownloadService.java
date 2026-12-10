@@ -18,10 +18,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class DownloadService {
+
+    private static final Pattern GENERIC_BUILD_FILE_PATTERN = Pattern.compile(
+            "^(app(-(debug|release(-unsigned)?|universal|arm64-v8a|armeabi-v7a|x86_64))?|debug|release|setup|installer)(\\.[a-z0-9]{1,10})?$",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private final ApplicationAssetRepository assetRepository;
     private final ApplicationRepository applicationRepository;
@@ -138,13 +145,63 @@ public class DownloadService {
                 app.getSlug(),
                 version.getId(),
                 version.getVersionNumber(),
-                asset.getFileName(),
+                resolveDownloadFileName(app.getSlug(), version.getVersionNumber(), asset),
                 asset.getFileType(),
                 asset.getPlatform(),
                 asset.getFileSize(),
                 asset.getSha256Checksum(),
                 asset.getDownloadUrl()
         );
+    }
+
+    /**
+     * Replaces generic build artifact names (such as app-debug.apk) with an app- and
+     * version-specific filename so users can distinguish downloaded installers on Android/Desktop.
+     */
+    public static String resolveDownloadFileName(
+            String appSlug,
+            String versionNumber,
+            ApplicationAsset asset
+    ) {
+        String rawName = asset.getFileName() != null ? asset.getFileName().trim() : "";
+        if (!rawName.isBlank() && !GENERIC_BUILD_FILE_PATTERN.matcher(rawName).matches()) {
+            return rawName.replaceAll("[\\r\\n\"\\\\/]+", "-");
+        }
+
+        String ext = extractExtension(rawName);
+        if (ext.isEmpty() && asset.getFileType() != null && asset.getFileType().name() != null) {
+            ext = switch (asset.getFileType()) {
+                case APK -> ".apk";
+                case AAB -> ".aab";
+                case EXE -> ".exe";
+                case MSI -> ".msi";
+                case ZIP -> ".zip";
+                case DMG -> ".dmg";
+                case DEB -> ".deb";
+                case APPIMAGE -> ".AppImage";
+                default -> ".bin";
+            };
+        }
+
+        String safeSlug = (appSlug != null && !appSlug.isBlank() ? appSlug : "app")
+                .replaceAll("[^a-zA-Z0-9._-]+", "-")
+                .replaceAll("(^-+|-+$)", "");
+        String cleanVer = (versionNumber != null ? versionNumber.trim() : "1.0.0")
+                .replaceAll("^[vV]+", "")
+                .replaceAll("[^a-zA-Z0-9._-]+", "-");
+
+        return (safeSlug.isEmpty() ? "app" : safeSlug)
+                + "-v" + (cleanVer.isEmpty() ? "1.0.0" : cleanVer)
+                + ext;
+    }
+
+    private static String extractExtension(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot <= 0 || dot == fileName.length() - 1) {
+            return "";
+        }
+        String ext = fileName.substring(dot).toLowerCase(Locale.ROOT);
+        return ext.matches("^\\.[a-z0-9]{1,10}$") ? ext : "";
     }
 
     private String sanitizeSessionId(String raw) {

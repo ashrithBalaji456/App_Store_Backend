@@ -1,6 +1,7 @@
 package com.ashrithlabs.appstore.download.controller;
 
 import com.ashrithlabs.appstore.download.dto.DownloadDtos.DownloadLinkResponse;
+import com.ashrithlabs.appstore.download.service.AssetProxyStreamService;
 import com.ashrithlabs.appstore.download.service.DownloadService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -8,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.net.URI;
 import java.util.UUID;
@@ -18,9 +20,14 @@ import java.util.UUID;
 public class PublicDownloadController {
 
     private final DownloadService downloadService;
+    private final AssetProxyStreamService assetProxyStreamService;
 
-    public PublicDownloadController(DownloadService downloadService) {
+    public PublicDownloadController(
+            DownloadService downloadService,
+            AssetProxyStreamService assetProxyStreamService
+    ) {
         this.downloadService = downloadService;
+        this.assetProxyStreamService = assetProxyStreamService;
     }
 
     @GetMapping("/assets/{assetId}/download")
@@ -52,6 +59,46 @@ public class PublicDownloadController {
         DownloadLinkResponse link = downloadService.recordAndResolveScopedDownload(
                 slug, versionId, assetId, anonymousSessionId);
         return buildDownloadResponse(link, redirect);
+    }
+
+    @GetMapping("/assets/{assetId}/file")
+    @Operation(
+            summary = "Stream a published asset directly with a branded filename",
+            description = "Records a privacy-safe download event and streams the file with Content-Disposition directly from the storefront API."
+    )
+    public ResponseEntity<StreamingResponseBody> streamByAssetId(
+            @PathVariable UUID assetId,
+            @RequestHeader(value = "X-Anonymous-Session", required = false) String anonymousSessionId,
+            @RequestParam(value = "session", required = false) String querySessionId
+    ) {
+        String effectiveSession = resolveSessionId(anonymousSessionId, querySessionId);
+        DownloadLinkResponse link = downloadService.recordAndResolveDownload(assetId, effectiveSession);
+        return assetProxyStreamService.streamAsset(link);
+    }
+
+    @GetMapping("/apps/{slug}/versions/{versionId}/assets/{assetId}/file")
+    @Operation(
+            summary = "Stream a scoped published asset directly with a branded filename",
+            description = "Records a privacy-safe download event and streams the file with Content-Disposition directly from the storefront API."
+    )
+    public ResponseEntity<StreamingResponseBody> streamScoped(
+            @PathVariable String slug,
+            @PathVariable UUID versionId,
+            @PathVariable UUID assetId,
+            @RequestHeader(value = "X-Anonymous-Session", required = false) String anonymousSessionId,
+            @RequestParam(value = "session", required = false) String querySessionId
+    ) {
+        String effectiveSession = resolveSessionId(anonymousSessionId, querySessionId);
+        DownloadLinkResponse link = downloadService.recordAndResolveScopedDownload(
+                slug, versionId, assetId, effectiveSession);
+        return assetProxyStreamService.streamAsset(link);
+    }
+
+    private String resolveSessionId(String headerSessionId, String querySessionId) {
+        if (headerSessionId != null && !headerSessionId.isBlank()) {
+            return headerSessionId;
+        }
+        return querySessionId;
     }
 
     private ResponseEntity<?> buildDownloadResponse(DownloadLinkResponse link, boolean redirect) {
