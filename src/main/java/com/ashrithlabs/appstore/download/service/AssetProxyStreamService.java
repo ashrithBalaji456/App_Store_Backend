@@ -21,17 +21,20 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
- * Streams published release assets through the platform API with SSRF-validated redirects
- * and a clean branded Content-Disposition filename so browsers never redirect to GitHub or save
- * generic build filenames like app-debug.apk.
+ * Streams published release assets through the platform API with SSRF-validated redirects,
+ * HTTP Range (206 Partial Content) resume support, and a clean branded Content-Disposition filename
+ * so browsers never redirect to GitHub or save generic build filenames like app-debug.apk.
  */
 @Service
 public class AssetProxyStreamService {
 
     private static final int MAX_REDIRECTS = 5;
-    private static final int STREAM_BUFFER_BYTES = 32_768;
+    private static final int STREAM_BUFFER_BYTES = 65_536;
+    private static final Duration STREAM_READ_TIMEOUT = Duration.ofMinutes(15);
+    private static final Pattern VALID_BYTE_RANGE = Pattern.compile("^bytes=\\d*-\\d*(,\\s*\\d*-\\d*)*$");
 
     private final UrlValidationService urlValidationService;
     private final HttpClient httpClient;
@@ -45,11 +48,17 @@ public class AssetProxyStreamService {
     }
 
     public ResponseEntity<StreamingResponseBody> streamAsset(DownloadLinkResponse link) {
-        HttpResponse<InputStream> upstream = openValidatedStream(link.downloadUrl());
+        return streamAsset(link, null);
+    }
+
+    public ResponseEntity<StreamingResponseBody> streamAsset(DownloadLinkResponse link, String rawRangeHeader) {
+        String validRange = sanitizeRangeHeader(rawRangeHeader);
+        HttpResponse<InputStream> upstream = openValidatedStream(link.downloadUrl(), validRange);
+        int status = upstream.statusCode();
 
         long contentLength = upstream.headers()
                 .firstValueAsLong("Content-Length")
-                .orElse(link.fileSize() != null && link.fileSize() > 0 ? link.fileSize() : -1L);
+                .orElse(status == 200 && link.fileSize() != null && link.fileSize() > 0 ? link.fileSize() : -1L);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentDisposition(
@@ -59,7 +68,17 @@ public class AssetProxyStreamService {
         );
         headers.setContentType(resolveMediaType(link.fileType(), link.fileName()));
         headers.set("X-Content-Type-Options", "nosniff");
-        headers.setCacheControl("private, no-store");
+        headers.set("Accept-Ranges", "bytes");
+        // Allow browser download managers to resume interrupted chunks while still revalidating updates.
+        headers.setCacheControl("private, no-cache");
+
+        upstream.headers().firstValue("Content-Range")
+                .ifPresent(cr -> headers.set("Content-Range", cr));
+        upstream.headers().firstValue("ETag")
+                .ifPresent(headers::setETag);
+        upstream.headers().firstValue("Last-Modified")
+                .ifPresent(lm -> headers.set("Last-Modified", lm));
+
         if (contentLength >= 0) {
             headers.setContentLength(contentLength);
         }
@@ -76,19 +95,22 @@ public class AssetProxyStreamService {
             }
         };
 
-        return ResponseEntity.ok().headers(headers).body(body);
+        return ResponseEntity.status(status).headers(headers).body(body);
     }
 
-    private HttpResponse<InputStream> openValidatedStream(String initialUrl) {
+    private HttpResponse<InputStream> openValidatedStream(String initialUrl, String validRange) {
         String currentUrl = urlValidationService.validateExternalUrl(initialUrl, "downloadUrl");
 
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(currentUrl))
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(URI.create(currentUrl))
                     .GET()
-                    .timeout(Duration.ofSeconds(30))
+                    .timeout(STREAM_READ_TIMEOUT)
                     .header("User-Agent", "AshrithStore-Downloader/1.0")
-                    .header("Accept", "*/*")
-                    .build();
+                    .header("Accept", "*/*");
+            if (validRange != null) {
+                reqBuilder.header(HttpHeaders.RANGE, validRange);
+            }
+            HttpRequest request = reqBuilder.build();
 
             HttpResponse<InputStream> response;
             try {
@@ -126,7 +148,16 @@ public class AssetProxyStreamService {
                 continue;
             }
 
-            if (status < 200 || status >= 300) {
+            if (status == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
+                closeQuietly(response.body());
+                throw new ExternalIntegrationException(
+                        HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE,
+                        "ASSET_RANGE_NOT_SATISFIABLE",
+                        "Requested byte range is outside the asset size"
+                );
+            }
+
+            if (status != HttpStatus.OK.value() && status != HttpStatus.PARTIAL_CONTENT.value()) {
                 closeQuietly(response.body());
                 throw new ExternalIntegrationException(
                         HttpStatus.BAD_GATEWAY,
@@ -143,6 +174,14 @@ public class AssetProxyStreamService {
                 "ASSET_TOO_MANY_REDIRECTS",
                 "Asset download exceeded maximum redirect hops"
         );
+    }
+
+    private static String sanitizeRangeHeader(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return VALID_BYTE_RANGE.matcher(trimmed).matches() ? trimmed : null;
     }
 
     private static boolean isRedirect(int status) {

@@ -49,9 +49,14 @@ public class DownloadService {
 
     @Transactional
     public DownloadLinkResponse recordAndResolveDownload(UUID assetId, String anonymousSessionId) {
+        return resolveDownload(assetId, anonymousSessionId, true);
+    }
+
+    @Transactional
+    public DownloadLinkResponse resolveDownload(UUID assetId, String anonymousSessionId, boolean recordEvent) {
         ApplicationAsset asset = assetRepository.findByIdWithVersionAndApplication(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Downloadable asset not found"));
-        return recordDownloadInternal(asset, anonymousSessionId);
+        return resolveAndMaybeRecord(asset, anonymousSessionId, recordEvent);
     }
 
     @Transactional
@@ -61,6 +66,17 @@ public class DownloadService {
             UUID assetId,
             String anonymousSessionId
     ) {
+        return resolveScopedDownload(slug, versionId, assetId, anonymousSessionId, true);
+    }
+
+    @Transactional
+    public DownloadLinkResponse resolveScopedDownload(
+            String slug,
+            UUID versionId,
+            UUID assetId,
+            String anonymousSessionId,
+            boolean recordEvent
+    ) {
         ApplicationAsset asset = assetRepository.findByIdWithVersionAndApplication(assetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Downloadable asset not found"));
 
@@ -69,7 +85,7 @@ public class DownloadService {
         if (!app.getSlug().equals(slug) || !version.getId().equals(versionId)) {
             throw new ResourceNotFoundException("Downloadable asset not found for application/version");
         }
-        return recordDownloadInternal(asset, anonymousSessionId);
+        return resolveAndMaybeRecord(asset, anonymousSessionId, recordEvent);
     }
 
     @Transactional(readOnly = true)
@@ -119,7 +135,11 @@ public class DownloadService {
         return new DownloadStatsResponse(null, total, byPlatform, List.of(), recent);
     }
 
-    private DownloadLinkResponse recordDownloadInternal(ApplicationAsset asset, String anonymousSessionId) {
+    private DownloadLinkResponse resolveAndMaybeRecord(
+            ApplicationAsset asset,
+            String anonymousSessionId,
+            boolean recordEvent
+    ) {
         ApplicationVersion version = asset.getVersion();
         Application app = version.getApplication();
 
@@ -127,17 +147,19 @@ public class DownloadService {
             throw new ResourceNotFoundException("Asset is not publicly available for download");
         }
 
-        DownloadEvent event = new DownloadEvent();
-        event.setApplication(app);
-        event.setVersion(version);
-        event.setAsset(asset);
-        event.setPlatform(asset.getPlatform());
-        event.setDownloadedAt(Instant.now());
-        event.setAnonymousSessionId(sanitizeSessionId(anonymousSessionId));
-        downloadEventRepository.save(event);
+        if (recordEvent) {
+            DownloadEvent event = new DownloadEvent();
+            event.setApplication(app);
+            event.setVersion(version);
+            event.setAsset(asset);
+            event.setPlatform(asset.getPlatform());
+            event.setDownloadedAt(Instant.now());
+            event.setAnonymousSessionId(sanitizeSessionId(anonymousSessionId));
+            downloadEventRepository.save(event);
 
-        assetRepository.incrementDownloadCount(asset.getId());
-        applicationRepository.incrementTotalDownloads(app.getId());
+            assetRepository.incrementDownloadCount(asset.getId());
+            applicationRepository.incrementTotalDownloads(app.getId());
+        }
 
         return new DownloadLinkResponse(
                 asset.getId(),

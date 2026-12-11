@@ -64,34 +64,45 @@ public class PublicDownloadController {
     @GetMapping("/assets/{assetId}/file")
     @Operation(
             summary = "Stream a published asset directly with a branded filename",
-            description = "Records a privacy-safe download event and streams the file with Content-Disposition directly from the storefront API."
+            description = "Records a privacy-safe download event and streams the file with HTTP Range resume support and branded Content-Disposition directly from the storefront API."
     )
     public ResponseEntity<StreamingResponseBody> streamByAssetId(
             @PathVariable UUID assetId,
             @RequestHeader(value = "X-Anonymous-Session", required = false) String anonymousSessionId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader,
             @RequestParam(value = "session", required = false) String querySessionId
     ) {
         String effectiveSession = resolveSessionId(anonymousSessionId, querySessionId);
-        DownloadLinkResponse link = downloadService.recordAndResolveDownload(assetId, effectiveSession);
-        return assetProxyStreamService.streamAsset(link);
+        DownloadLinkResponse link = downloadService.resolveDownload(
+                assetId, effectiveSession, shouldRecordDownload(rangeHeader));
+        return assetProxyStreamService.streamAsset(link, rangeHeader);
     }
 
     @GetMapping("/apps/{slug}/versions/{versionId}/assets/{assetId}/file")
     @Operation(
             summary = "Stream a scoped published asset directly with a branded filename",
-            description = "Records a privacy-safe download event and streams the file with Content-Disposition directly from the storefront API."
+            description = "Records a privacy-safe download event and streams the file with HTTP Range resume support and branded Content-Disposition directly from the storefront API."
     )
     public ResponseEntity<StreamingResponseBody> streamScoped(
             @PathVariable String slug,
             @PathVariable UUID versionId,
             @PathVariable UUID assetId,
             @RequestHeader(value = "X-Anonymous-Session", required = false) String anonymousSessionId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader,
             @RequestParam(value = "session", required = false) String querySessionId
     ) {
         String effectiveSession = resolveSessionId(anonymousSessionId, querySessionId);
-        DownloadLinkResponse link = downloadService.recordAndResolveScopedDownload(
-                slug, versionId, assetId, effectiveSession);
-        return assetProxyStreamService.streamAsset(link);
+        DownloadLinkResponse link = downloadService.resolveScopedDownload(
+                slug, versionId, assetId, effectiveSession, shouldRecordDownload(rangeHeader));
+        return assetProxyStreamService.streamAsset(link, rangeHeader);
+    }
+
+    private boolean shouldRecordDownload(String rangeHeader) {
+        if (rangeHeader == null || rangeHeader.isBlank()) {
+            return true;
+        }
+        String normalized = rangeHeader.trim().toLowerCase();
+        return normalized.startsWith("bytes=0-");
     }
 
     private String resolveSessionId(String headerSessionId, String querySessionId) {

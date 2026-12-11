@@ -27,6 +27,9 @@ spring:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: non_null
+  mvc:
+    async:
+      request-timeout: ${DOWNLOAD_STREAM_TIMEOUT_MS:900000}
 
 server:
   port: ${PORT:8080}
