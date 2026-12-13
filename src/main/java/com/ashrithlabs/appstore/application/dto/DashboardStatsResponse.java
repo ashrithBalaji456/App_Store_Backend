@@ -11,6 +11,7 @@ public record DashboardStatsResponse(
         long totalVersions,
         long totalAssets,
         long totalDownloads,
+        long totalWebsiteVisits,
         long totalCategories,
         long totalDeployments
 ) {}

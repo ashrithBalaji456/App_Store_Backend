@@ -35,6 +35,7 @@ public record PublicApplicationDetailResponse(
         String lastDeploymentUrl,
         String lastDeploymentStatus,
         long totalDownloads,
+        long websiteVisits,
         Instant publishedAt,
         Instant updatedAt,
         List<ScreenshotResponse> screenshots

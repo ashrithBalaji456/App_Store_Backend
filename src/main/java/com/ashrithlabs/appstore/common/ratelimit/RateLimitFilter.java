@@ -77,7 +77,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 && ("/api/v1/auth/login".equals(path) || "/api/v1/auth/refresh".equals(path))) {
             return RateLimitService.Policy.LOGIN;
         }
-        if (path.startsWith("/api/v1/public/") && (path.endsWith("/download") || path.endsWith("/file"))) {
+        if (path.startsWith("/api/v1/public/")
+                && (path.endsWith("/download") || path.endsWith("/file") || path.endsWith("/website/visit"))) {
             return RateLimitService.Policy.DOWNLOAD;
         }
         if ("POST".equalsIgnoreCase(method) && path.startsWith("/api/v1/integrations/webhooks/")) {

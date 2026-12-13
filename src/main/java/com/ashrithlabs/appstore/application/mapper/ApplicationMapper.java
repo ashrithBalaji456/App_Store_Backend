@@ -65,6 +65,7 @@ public class ApplicationMapper {
                 app.getLastDeploymentStatus(),
                 app.getLastDeployedAt(),
                 app.getTotalDownloads(),
+                app.getWebsiteVisits(),
                 app.getPublishedAt()
         );
     }
@@ -100,6 +101,7 @@ public class ApplicationMapper {
                 app.getLastDeploymentUrl(),
                 app.getLastDeploymentStatus(),
                 app.getTotalDownloads(),
+                app.getWebsiteVisits(),
                 app.getPublishedAt(),
                 app.getUpdatedAt(),
                 screenshotResponses
@@ -143,6 +145,7 @@ public class ApplicationMapper {
                 app.getLastDeploymentUrl(),
                 app.getLastDeploymentStatus(),
                 app.getTotalDownloads(),
+                app.getWebsiteVisits(),
                 app.getCreatedAt(),
                 app.getUpdatedAt(),
                 app.getPublishedAt(),

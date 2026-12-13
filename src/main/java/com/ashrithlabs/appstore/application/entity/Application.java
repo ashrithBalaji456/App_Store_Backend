@@ -111,6 +111,9 @@ public class Application {
     @Column(name = "total_downloads", nullable = false)
     private long totalDownloads = 0L;
 
+    @Column(name = "website_visits", nullable = false)
+    private long websiteVisits = 0L;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -192,6 +195,8 @@ public class Application {
     public void setLastDeploymentStatus(String lastDeploymentStatus) { this.lastDeploymentStatus = lastDeploymentStatus; }
     public long getTotalDownloads() { return totalDownloads; }
     public void setTotalDownloads(long totalDownloads) { this.totalDownloads = totalDownloads; }
+    public long getWebsiteVisits() { return websiteVisits; }
+    public void setWebsiteVisits(long websiteVisits) { this.websiteVisits = websiteVisits; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getPublishedAt() { return publishedAt; }

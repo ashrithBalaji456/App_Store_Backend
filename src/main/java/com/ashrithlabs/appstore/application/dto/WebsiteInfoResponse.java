@@ -14,5 +14,6 @@ public record WebsiteInfoResponse(
         String lastDeploymentUrl,
         String lastDeploymentStatus,
         String lastDeployedCommitSha,
-        Instant lastDeployedAt
+        Instant lastDeployedAt,
+        long websiteVisits
 ) {}

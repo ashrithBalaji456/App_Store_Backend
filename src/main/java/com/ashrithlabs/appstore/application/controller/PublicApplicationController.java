@@ -96,7 +96,17 @@ public class PublicApplicationController {
                 app.getLastDeploymentUrl(),
                 app.getLastDeploymentStatus(),
                 app.getLastDeployedCommitSha(),
-                app.getLastDeployedAt()
+                app.getLastDeployedAt(),
+                app.getWebsiteVisits()
         ));
+    }
+
+    @PostMapping("/apps/{slug}/website/visit")
+    @Operation(summary = "Record a website user visit click for a published application")
+    public ResponseEntity<WebsiteVisitResponse> recordWebsiteVisit(
+            @PathVariable String slug,
+            @RequestHeader(value = "X-Anonymous-Session", required = false) String anonymousSessionId
+    ) {
+        return ResponseEntity.ok(applicationService.recordWebsiteVisit(slug, anonymousSessionId));
     }
 }

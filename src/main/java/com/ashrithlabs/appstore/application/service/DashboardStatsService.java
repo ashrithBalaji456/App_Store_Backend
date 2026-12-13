@@ -43,6 +43,7 @@ public class DashboardStatsService {
                 versionRepository.count(),
                 assetRepository.count(),
                 applicationRepository.sumTotalDownloads(),
+                applicationRepository.sumWebsiteVisits(),
                 categoryRepository.count(),
                 deploymentRepository.count()
         );

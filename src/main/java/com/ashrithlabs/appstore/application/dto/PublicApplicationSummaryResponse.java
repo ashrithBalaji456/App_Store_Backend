@@ -30,5 +30,6 @@ public record PublicApplicationSummaryResponse(
         String lastDeploymentStatus,
         Instant lastDeployedAt,
         long totalDownloads,
+        long websiteVisits,
         Instant publishedAt
 ) {}

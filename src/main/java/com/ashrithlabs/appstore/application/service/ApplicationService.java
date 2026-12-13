@@ -6,6 +6,7 @@ import com.ashrithlabs.appstore.application.mapper.ApplicationMapper;
 import com.ashrithlabs.appstore.application.repository.ApplicationRepository;
 import com.ashrithlabs.appstore.application.repository.ApplicationScreenshotRepository;
 import com.ashrithlabs.appstore.application.repository.ApplicationSpecifications;
+import com.ashrithlabs.appstore.application.repository.WebsiteVisitEventRepository;
 import com.ashrithlabs.appstore.asset.entity.ApplicationAsset;
 import com.ashrithlabs.appstore.asset.repository.ApplicationAssetRepository;
 import com.ashrithlabs.appstore.common.dto.PageResponse;
@@ -31,11 +32,12 @@ import java.util.*;
 public class ApplicationService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
-            "name", "createdAt", "updatedAt", "publishedAt", "totalDownloads", "featuredOrder"
+            "name", "createdAt", "updatedAt", "publishedAt", "totalDownloads", "websiteVisits", "featuredOrder"
     );
 
     private final ApplicationRepository applicationRepository;
     private final ApplicationScreenshotRepository screenshotRepository;
+    private final WebsiteVisitEventRepository websiteVisitEventRepository;
     private final ApplicationAssetRepository assetRepository;
     private final CategoryService categoryService;
     private final ApplicationMapper applicationMapper;
@@ -45,6 +47,7 @@ public class ApplicationService {
     public ApplicationService(
             ApplicationRepository applicationRepository,
             ApplicationScreenshotRepository screenshotRepository,
+            WebsiteVisitEventRepository websiteVisitEventRepository,
             ApplicationAssetRepository assetRepository,
             CategoryService categoryService,
             ApplicationMapper applicationMapper,
@@ -53,6 +56,7 @@ public class ApplicationService {
     ) {
         this.applicationRepository = applicationRepository;
         this.screenshotRepository = screenshotRepository;
+        this.websiteVisitEventRepository = websiteVisitEventRepository;
         this.assetRepository = assetRepository;
         this.categoryService = categoryService;
         this.applicationMapper = applicationMapper;
@@ -102,6 +106,30 @@ public class ApplicationService {
                 .stream()
                 .map(applicationMapper::toScreenshotResponse)
                 .toList();
+    }
+
+    @Transactional
+    public WebsiteVisitResponse recordWebsiteVisit(String slug, String anonymousSessionId) {
+        Application app = findPublishedBySlug(slug);
+        String targetUrl = firstNonBlank(app.getProductionWebsiteUrl(), app.getLastDeploymentUrl());
+        if (targetUrl == null) {
+            throw new ResourceNotFoundException("No website URL configured for application: " + slug);
+        }
+
+        WebsiteVisitEvent event = new WebsiteVisitEvent();
+        event.setApplication(app);
+        event.setVisitedAt(Instant.now());
+        if (anonymousSessionId != null && !anonymousSessionId.isBlank()) {
+            String trimmed = anonymousSessionId.trim();
+            event.setAnonymousSessionId(trimmed.length() > 128 ? trimmed.substring(0, 128) : trimmed);
+        }
+        websiteVisitEventRepository.save(event);
+
+        applicationRepository.incrementWebsiteVisits(app.getId());
+        long updatedVisits = app.getWebsiteVisits() + 1L;
+        app.setWebsiteVisits(updatedVisits);
+
+        return new WebsiteVisitResponse(app.getId(), app.getSlug(), targetUrl, updatedVisits);
     }
 
     @Transactional(readOnly = true)

@@ -27,7 +27,14 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
     @Query("SELECT COALESCE(SUM(a.totalDownloads), 0) FROM Application a")
     long sumTotalDownloads();
 
+    @Query("SELECT COALESCE(SUM(a.websiteVisits), 0) FROM Application a")
+    long sumWebsiteVisits();
+
     @Modifying
     @Query("UPDATE Application a SET a.totalDownloads = a.totalDownloads + 1 WHERE a.id = :id")
     int incrementTotalDownloads(@Param("id") UUID id);
+
+    @Modifying
+    @Query("UPDATE Application a SET a.websiteVisits = a.websiteVisits + 1 WHERE a.id = :id")
+    int incrementWebsiteVisits(@Param("id") UUID id);
 }

@@ -185,6 +185,31 @@ class StorefrontExtrasIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].slug", hasItem("local-whisper")));
 
+        // Record website visit clicks and verify counts across public, website info, and admin dashboard
+        mockMvc.perform(post("/api/v1/public/apps/local-whisper/website/visit")
+                        .header("X-Anonymous-Session", "visitor-session-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("local-whisper"))
+                .andExpect(jsonPath("$.websiteVisits").value(1));
+
+        mockMvc.perform(post("/api/v1/public/apps/local-whisper/website/visit")
+                        .header("X-Anonymous-Session", "visitor-session-2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.websiteVisits").value(2));
+
+        mockMvc.perform(get("/api/v1/public/apps/local-whisper"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.websiteVisits").value(2));
+
+        mockMvc.perform(get("/api/v1/public/apps/local-whisper/website"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.websiteVisits").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/dashboard/stats")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalWebsiteVisits").value(greaterThanOrEqualTo(2)));
+
         // Cleanup
         mockMvc.perform(delete("/api/v1/admin/apps/" + appId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))

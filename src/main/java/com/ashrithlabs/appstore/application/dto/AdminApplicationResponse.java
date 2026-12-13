@@ -42,6 +42,7 @@ public record AdminApplicationResponse(
         String lastDeploymentUrl,
         String lastDeploymentStatus,
         long totalDownloads,
+        long websiteVisits,
         Instant createdAt,
         Instant updatedAt,
         Instant publishedAt,
